@@ -1,0 +1,46 @@
+name: Deploy Shiftkit
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build and verify all four languages
+        run: |
+          for script in src/*.js; do node --check "$script"; done
+          node build.cjs
+          node test.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KFC-Shiftkit
+          path: dist/index.html
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish calculator
+        id: deployment
+        uses: actions/deploy-pages@v4
