@@ -27,7 +27,7 @@ function render(){
  if(view==='lang')stage.innerHTML=`<div class="split lang">${portrait(t.animation,false)}<section><p class="kicker">${t.tag}</p><h1>${t.lang}</h1>${choices()}</section></div>`
  else if(view==='load')stage.innerHTML=`<div class="split load">${portrait(t.animation,true)}<section>
  <h1>${t.upload}</h1><p class="how">${t.how}</p>
- <ol class="steps"><li><small>01</small><strong>Worked Time</strong><span>${t.past}</span></li><li><small>02</small><strong>Shifts</strong><span>${t.next}</span></li></ol>
+ <ol class="steps"><li><small>01</small><strong>Worked Time<br>Czas pracy</strong><span>${t.past}</span></li><li><small>02</small><strong>Shifts<br>Zmiany</strong><span>${t.next}</span></li></ol>
  <div class="drop">${button('pick',t.select,'primary','upload')}<small>${t.drop}</small><small class="tiny">PNG · JPG · WebP</small></div>
  <div class="row spread below">${years()}${button('manual',t.manual,'textbtn','plus')}</div>
  <p class="explain">${t.explain}</p></section></div>`
@@ -42,7 +42,7 @@ function report(){
  stage.innerHTML=`<div class="report">
  <div class="row spread"><h1>${t.results}</h1><div class="tools">${button('manual',t.manual,'textbtn','plus')}${button('pick',t.more,'primary','upload')}</div></div>
  ${last?.failed.length?`<p class="notice">${t.broken} · ${last.failed.join(', ')}. ${t.none}</p>`:''}
- ${pending.length?`<div class="notice"><b>${t.warn} · ${pending.length}</b>${pending.map((x,i)=>`<div class="row spread"><span>${t.file} ${x.file} · ${x.row.date||'—'}</span>${button('review:'+i,t.check,'textbtn','edit')}</div>`).join('')}</div>`:''}
+ ${pending.length?`<div class="notice"><b>${t.warn} · ${pending.length}</b>${pending.map((x,i)=>`<div class="row spread"><span>${t.file} ${x.file} · ${x.row.date||t.day} ${x.row.paidMinutes?' · '+pretty(x.row.paidMinutes):x.row.start?' · '+x.row.start+' – '+x.row.end:''}</span>${button('review:'+i,t.check,'textbtn','edit')}</div>`).join('')}</div>`:''}
  <section class="totals">
  <div><small>${t.total} · ${t.count} (${s.count})</small><b class="big">${longTime(s.total)}</b></div>
  <div><small><i class="pin"></i>${t.worked} (${s.done})</small><b>${longTime(s.worked)}</b></div>
@@ -81,8 +81,8 @@ function editor(original='',index=-1){
  <form id="editForm">
  <label>${t.day}<input name="day" type="date" min="2000-01-01" max="2099-12-31" required value="${s.date||''}"></label>
  <select name="kind" aria-label="${t.count}"><option value="worked">${t.worked}</option><option value="planned" ${s.status==='planned'?'selected':''}>${t.planned}</option></select>
+ <label id="paid">${t.duration}<input name="paid" type="text" value="${initPaid}" placeholder="${t.format}" aria-describedby="paidHelp error" autocomplete="off"><small id="paidHelp">${t.paidHelp}</small></label>
  <div class="fields"><label>${t.start}<input name="start" type="time" value="${s.start||''}"></label><label>${t.end}<input name="end" type="time" value="${s.end||''}"></label></div>
- <label id="paid">${t.duration}<input name="paid" type="text" value="${initPaid}" placeholder="6:04"></label>
  <label id="break">${t.pause}<input name="pause" type="number" min="0" max="1439" step="1" value="${s.breakMinutes??10}"></label>
  <small>${t.explain}</small><p id="error" role="alert"></p>
  <button type="submit" class="primary">${entry?.conflict?t.replace:t.save}</button>
@@ -95,14 +95,20 @@ function editor(original='',index=-1){
   f.start.required=f.end.required=!done
  }
  switchKind();f.kind.onchange=switchKind
+ form.oninput=()=>{$('error').textContent=''}
  form.onsubmit=e=>{
   e.preventDefault()
   const row={date:f.day.value,status:f.kind.value,start:f.start.value,end:f.end.value}
   const paid=f.paid.value.trim()
   if(row.status==='planned')row.breakMinutes=f.pause.value===''?NaN:Number(f.pause.value)
-  else row.paidMinutes=/^\d{1,2}:[0-5]\d$/.test(paid)?parseInt(paid)*60+Number(paid.slice(-2)):NaN
+  else{
+   row.paidMinutes=Hours.duration(paid)
+   if(!Number.isFinite(row.paidMinutes)){
+    $('error').textContent=t.paidError;f.paid.focus();return
+   }
+  }
   if(!Hours.valid(row)||!!row.start!==!!row.end||(row.start&&(!Hours.interval(row.start,row.end)||row.paidMinutes>Hours.interval(row.start,row.end)+2))){
-   $('error').textContent=t.invalid;return
+   $('error').textContent=row.status==='planned'?t.planError:t.invalid;return
   }
   if(row.date!==original&&rows.has(row.date)&&!(entry?.conflict&&row.date===s.date)&&!(row.status==='worked'&&rows.get(row.date).status==='planned')){
    $('error').textContent=t.dup;return
@@ -154,7 +160,7 @@ async function collect(files){
   }catch{last.failed.push(i+1)}
  }
  filter='';view='results';render();window.scrollTo(0,0)
- if(pending.length)editor('',0)
+
 }
 document.addEventListener('click',e=>{
  const target=e.target.closest('[data-action]')
